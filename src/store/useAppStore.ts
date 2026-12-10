@@ -193,7 +193,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   currentUser: {
     uid: 'candidate-demo-1',
     name: 'Candidate User',
-    email: 'candidate@shakchhatkar.ai',
+    email: 'candidate@shakshatkar.ai',
     role: 'candidate',
     createdAt: '2026-10-09T10:00:00.000Z',
     targetCompany: 'google',
@@ -240,7 +240,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       currentUser: {
         uid: 'candidate-demo-1',
         name: 'Guest Candidate',
-        email: 'guest@shakchhatkar.ai',
+        email: 'guest@shakshatkar.ai',
         role: 'candidate',
         createdAt: new Date().toISOString()
       }

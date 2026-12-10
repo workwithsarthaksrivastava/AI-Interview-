@@ -67,7 +67,7 @@ export const EvaluationReportView: React.FC = () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(r, null, 2));
     const dl = document.createElement('a');
     dl.setAttribute('href', dataStr);
-    dl.setAttribute('download', `interviewiq_report_${r.id}.json`);
+    dl.setAttribute('download', `shakshatkar_ai_report_${r.id}.json`);
     dl.click();
     addToast('success', 'JSON data exported!');
   };

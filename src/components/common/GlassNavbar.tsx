@@ -16,6 +16,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { isUserAdmin } from '../../utils/authGuards';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const GlassNavbar: React.FC = () => {
   const {
@@ -71,7 +72,10 @@ export const GlassNavbar: React.FC = () => {
   };
 
   return (
-    <header className="fixed top-4 right-4 z-50 select-none">
+    <header className="fixed top-4 right-4 z-50 select-none flex items-center gap-2">
+      {/* In-App PWA Install Prompt Button (automatically hides when already installed) */}
+      <PWAInstallButton variant="header" />
+
       {/* Hamburger Menu Toggle Button */}
       <button
         ref={buttonRef}
@@ -295,6 +299,9 @@ export const GlassNavbar: React.FC = () => {
                 {reduceTransparency ? 'ON' : 'OFF'}
               </span>
             </button>
+
+            {/* Install Mobile App (PWA) row */}
+            <PWAInstallButton variant="menu" onAction={() => setIsMenuOpen(false)} />
           </div>
         </div>
       )}

@@ -30,7 +30,7 @@ export const LoginPage: React.FC = () => {
             <div>
               <div className="flex items-center justify-center gap-2">
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-text-primary">
-                  Shakchhatkar
+                  Shakshatkar AI
                 </h1>
                 <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded-full bg-sage-500/20 text-mint border border-sage-400/30">
                   Live Voice AI

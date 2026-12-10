@@ -43,7 +43,7 @@ export function downloadEvaluationReportPdf(report: EvaluationReport) {
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(colors.textMuted[0], colors.textMuted[1], colors.textMuted[2]);
       doc.text(
-        `Shakchhatkar AI Interview Platform · Confidential Candidate Evaluation`,
+        `Shakshatkar AI Interview Platform · Confidential Candidate Evaluation`,
         margin,
         pageHeight - 20
       );
@@ -65,7 +65,7 @@ export function downloadEvaluationReportPdf(report: EvaluationReport) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
   doc.setTextColor(255, 255, 255);
-  doc.text('Shakchhatkar', margin + 16, y + 26);
+  doc.text('Shakshatkar AI', margin + 16, y + 26);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
@@ -464,6 +464,6 @@ export function downloadEvaluationReportPdf(report: EvaluationReport) {
   // Save PDF
   const safeName = (report.candidateName || 'Candidate').replace(/[^a-zA-Z0-9_-]/g, '_');
   const safeComp = (report.companyName || 'Interview').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const filename = `Shakchhatkar_Evaluation_${safeName}_${safeComp}.pdf`;
+  const filename = `Shakshatkar_AI_Evaluation_${safeName}_${safeComp}.pdf`;
   doc.save(filename);
 }

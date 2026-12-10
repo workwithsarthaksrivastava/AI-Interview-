@@ -12,6 +12,7 @@ import { AdminLayout } from './components/admin/AdminLayout';
 import { AdminAccessDenied } from './components/admin/AdminAccessDenied';
 import { LoginPage } from './components/auth/LoginPage';
 import { isUserAdmin } from './utils/authGuards';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
 
 export default function App() {
   const { currentView, currentUser, isDark } = useAppStore();
@@ -58,12 +59,15 @@ export default function App() {
       {/* Global Toast Container */}
       <ToastContainer />
 
+      {/* Offline Connectivity Indicator */}
+      <OfflineIndicator />
+
       {/* Subtle Footer (hidden in interview, evaluating and login modes) */}
       {currentView !== 'interview' && currentView !== 'evaluating' && currentView !== 'login' && (
         <footer className="relative z-10 py-6 border-t border-sage-300/10 text-center text-xs text-text-muted select-none">
           <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
             <div>
-              <strong>Shakchhatkar</strong> · AI Mock Interview Platform with Live Voice & Interruption
+              <strong>Shakshatkar AI</strong> · AI Mock Interview Platform with Live Voice & Interruption
             </div>
             <div className="flex items-center gap-4 text-[11px]">
               <span>Powered by Deepgram Voice Architecture & Gemini Flash</span>

@@ -1,6 +1,6 @@
-# InterviewIQ — AI-Powered Live Mock Interview Platform
+# Shakshatkar AI — AI-Powered Live Mock Interview Platform
 
-InterviewIQ is an enterprise-grade AI mock interview platform featuring real-time conversational voice interaction, resume parsing & personalization, company persona matching, a pre-flight calibration lobby, and an exhaustive 12-section hiring committee performance report.
+Shakshatkar AI is an enterprise-grade AI mock interview platform featuring real-time conversational voice interaction, resume parsing & personalization, company persona matching, a pre-flight calibration lobby, and an exhaustive 12-section hiring committee performance report.
 
 ---
 
@@ -67,7 +67,7 @@ InterviewIQ is an enterprise-grade AI mock interview platform featuring real-tim
 
 ## Seed Accounts & Instant Testing
 - **Candidate Account**: Sarthak Srivastava (`sarthaksrivastava1084@gmail.com`) — switchable in the top navbar.
-- **Admin Account**: Elena Rostova (`admin@interviewiq.ai`) — switchable in the top navbar.
+- **Admin Account**: Elena Rostova (`admin@shakshatkar.ai`) — switchable in the top navbar.
 - **1-Click Demo Resume**: Click "Load Demo Candidate Profile" on Step 1 to instantly populate Sarthak's 3.5-year Full Stack experience.
 
 ---

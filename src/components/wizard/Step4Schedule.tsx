@@ -111,9 +111,9 @@ export const Step4Schedule: React.FC = () => {
     const icsContent = [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//InterviewIQ//AI Mock Interview Platform//EN',
+      'PRODID:-//Shakshatkar AI//AI Mock Interview Platform//EN',
       'BEGIN:VEVENT',
-      `SUMMARY:InterviewIQ Mock Interview - ${selectedCompany?.name || 'Tech'} (${selectedRole?.title || 'Engineer'})`,
+      `SUMMARY:Shakshatkar AI Mock Interview - ${selectedCompany?.name || 'Tech'} (${selectedRole?.title || 'Engineer'})`,
       `DESCRIPTION:AI Live Voice Mock Interview with real-time barge-in conversation and comprehensive 12-section performance evaluation.`,
       `DTSTART:${startTimeStr}`,
       `DTEND:${endTimeStr}`,
@@ -131,7 +131,7 @@ export const Step4Schedule: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `interviewiq_${selectedCompany?.id || 'session'}.ics`);
+    link.setAttribute('download', `shakshatkar_ai_${selectedCompany?.id || 'session'}.ics`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

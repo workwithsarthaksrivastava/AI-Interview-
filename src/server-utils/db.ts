@@ -48,7 +48,7 @@ export const db = {
     {
       uid: 'admin-demo-1',
       name: 'Elena Rostova (Admin)',
-      email: 'admin@interviewiq.ai',
+      email: 'admin@shakshatkar.ai',
       role: 'admin',
       createdAt: new Date().toISOString()
     }
@@ -72,7 +72,7 @@ export const db = {
     statusMessage: 'Deepgram credit healthy. Voice Agent API operational.'
   },
   auditLogs: [
-    { id: 'log-1', timestamp: new Date().toISOString(), action: 'SYSTEM_BOOT', details: 'InterviewIQ initialized with Deepgram Voice architecture.' }
+    { id: 'log-1', timestamp: new Date().toISOString(), action: 'SYSTEM_BOOT', details: 'Shakshatkar AI initialized with Deepgram Voice architecture.' }
   ]
 };
 

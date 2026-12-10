@@ -48,7 +48,7 @@ export const AdminLayout: React.FC = () => {
           </button>
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-text-primary tracking-tight">
-              Shakchhatkar Admin Console
+              Shakshatkar AI Admin Console
             </h1>
             <p className="text-xs text-text-muted">Master Control · Company & Role Governance · Real-Time Analytics</p>
           </div>

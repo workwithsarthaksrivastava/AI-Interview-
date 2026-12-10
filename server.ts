@@ -117,7 +117,7 @@ async function startServer() {
   const httpServer = http.createServer(app);
 
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`[Shakchhatkar] Server running on http://0.0.0.0:${port}`);
+    console.log(`[Shakshatkar AI] Server running on http://0.0.0.0:${port}`);
   });
 }
 

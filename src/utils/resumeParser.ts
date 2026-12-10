@@ -5,7 +5,7 @@ export function parseResumeHeuristically(resumeText: string, fileName = 'resume.
 
   // 1. Extract email
   const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  const email = emailMatch ? emailMatch[0] : 'candidate@interviewiq.ai';
+  const email = emailMatch ? emailMatch[0] : 'candidate@shakshatkar.ai';
 
   // 2. Extract phone
   const phoneMatch = text.match(/(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/);

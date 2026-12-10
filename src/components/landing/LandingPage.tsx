@@ -51,7 +51,7 @@ export const LandingPage: React.FC = () => {
           <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-text-primary leading-[1.15]">
             Master Real Interviews with <br />
             <span className="bg-gradient-to-r from-sage-700 via-emerald-700 to-sage-800 dark:from-sage-300 dark:via-mint dark:to-sage-400 bg-clip-text text-transparent">
-              Shakchhatkar AI
+              Shakshatkar AI
             </span>
           </h1>
 
@@ -141,7 +141,7 @@ export const LandingPage: React.FC = () => {
       <section className="max-w-6xl mx-auto px-4 sm:px-6 space-y-8 text-left">
         <div className="text-center max-w-xl mx-auto space-y-2">
           <h2 className="text-2xl sm:text-3xl font-extrabold text-text-primary">
-            How Shakchhatkar Works
+            How Shakshatkar AI Works
           </h2>
           <p className="text-xs text-text-secondary">
             From parsing your achievements to realistic live grilling and actionable feedback.
