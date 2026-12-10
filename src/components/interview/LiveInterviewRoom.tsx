@@ -22,6 +22,7 @@ import {
   Clock,
   Sparkles,
   AlertCircle,
+  AlertTriangle,
   RefreshCw,
   Volume2,
   Zap,
@@ -101,6 +102,8 @@ export const LiveInterviewRoom: React.FC = () => {
   // Status & Error Messages
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [silenceWarning, setSilenceWarning] = useState<string>('');
+  const [bothModelsFailedWarning, setBothModelsFailedWarning] = useState<string>('');
+  const [activeAiProvider, setActiveAiProvider] = useState<'gemini' | 'groq' | 'fallback'>('gemini');
 
   // Transcripts & Buffering
   const [interimTranscript, setInterimTranscript] = useState<string>('');
@@ -496,12 +499,22 @@ export const LiveInterviewRoom: React.FC = () => {
         if (turnResult && turnResult.success) {
           turnSuccess = true;
           setErrorMessage('');
+          setBothModelsFailedWarning('');
+          if (turnResult.providerUsed) {
+            setActiveAiProvider(turnResult.providerUsed);
+          }
         } else {
           throw new Error(turnResult?.error || 'Turn generation failed');
         }
       } catch (err: any) {
         if (abortController.signal.aborted) return;
         console.warn(`[Turn Generation] Attempt ${attempts} notice:`, err.message);
+        if (err.bothModelsFailed || err.message?.includes('Both Gemini and Groq') || turnResult?.bothModelsFailed) {
+          const warnText = 'Both Gemini and Groq AI models are currently experiencing high demand or unavailable. Please try again later.';
+          setBothModelsFailedWarning(warnText);
+          setErrorMessage(warnText);
+          break;
+        }
         if (attempts < 2) {
           await new Promise((r) => setTimeout(r, 400));
         }
@@ -534,7 +547,9 @@ export const LiveInterviewRoom: React.FC = () => {
         wordCount: candidateMessage.trim().split(/\s+/).filter(Boolean).length,
         advanceQuestion: false
       };
-      setErrorMessage('');
+      if (!bothModelsFailedWarning) {
+        setErrorMessage('');
+      }
     }
 
     const aiUtterance = turnResult.next_utterance || turnResult.aiResponseText;
@@ -993,7 +1008,7 @@ export const LiveInterviewRoom: React.FC = () => {
               <span className="text-mint font-medium">{difficulty} Bar</span>
               <span>·</span>
               <span className="text-mint/90 font-medium font-mono text-[10px]">
-                Deepgram Live Voice
+                {activeAiProvider === 'groq' ? '⚡ Groq LPU' : '✨ Gemini AI'} · Deepgram Voice
               </span>
             </div>
           </div>
@@ -1078,6 +1093,22 @@ export const LiveInterviewRoom: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Both Models Failed Warning Banner */}
+      {bothModelsFailedWarning && (
+        <div className="relative z-30 mt-3 px-4 py-3 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-amber-900 dark:text-amber-200 text-xs shadow-lg flex items-center justify-between gap-3 animate-in fade-in">
+          <div className="flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="font-semibold">{bothModelsFailedWarning}</span>
+          </div>
+          <button
+            onClick={() => setBothModelsFailedWarning('')}
+            className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 dark:text-amber-100 font-semibold text-[11px] cursor-pointer transition-all shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Main Center Stage: Active Question & Voice Orb */}
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center my-4 w-full max-w-3xl mx-auto">

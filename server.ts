@@ -41,6 +41,8 @@ import {
   handleGetAuditLogs,
   handleGetUsers,
   handleExportCsv,
+  handleGetLlmStatus,
+  handleTestLlmFailover,
   dispatchApiRequest
 } from './src/server-utils';
 
@@ -88,6 +90,8 @@ app.put('/api/settings', handleUpdateSettings);
 app.get('/api/audit-logs', handleGetAuditLogs);
 app.get('/api/users', handleGetUsers);
 app.get('/api/export/csv/:table', (req, res) => handleExportCsv(req, res, req.params.table));
+app.get('/api/llm/status', handleGetLlmStatus);
+app.post('/api/llm/test', handleTestLlmFailover);
 
 // Safety net: universal API router for any additional /api/* paths
 app.all('/api/*', (req, res) => dispatchApiRequest(req, res));

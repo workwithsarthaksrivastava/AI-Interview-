@@ -1,5 +1,6 @@
 import { Type, ThinkingLevel } from '@google/genai';
 import { db, getGeminiClient, synthesizeDeepgramAura } from './db.js';
+import { generateDualLlmJson } from './llmGateway.js';
 import { InterviewPlan } from '../types/index.js';
 
 const STOCK_OPENERS_REGEX = /^\s*(that's great|thats great|that is great|interesting|thank you for sharing|thanks for sharing|great answer|awesome|got it|sounds good|i see|understood|very well|cool|nice|okay|ok|well said|thank you|thanks)[,!.]?/i;
@@ -46,10 +47,8 @@ export async function handleInterviewSpeechTurnCore(payload: any) {
   const currentPlanQ = plan?.questions?.[currentQuestionIndex] || null;
   const nextPlanQ = plan?.questions?.[currentQuestionIndex + 1] || null;
 
-  const gemini = getGeminiClient();
-  if (gemini) {
-    try {
-      const systemPrompt = `You are an elite, highly empathetic, and direct Principal Technical Interviewer at ${companyName} conducting an interactive live mock interview with ${candidateName} for the ${roleTitle} role (${difficulty} level, ${interviewType} round).
+  // Dual-Model LLM Gateway: Seamless Transition between Gemini and Groq
+  const systemPrompt = `You are an elite, highly empathetic, and direct Principal Technical Interviewer at ${companyName} conducting an interactive live mock interview with ${candidateName} for the ${roleTitle} role (${difficulty} level, ${interviewType} round).
 
 CONTEXT:
 Active Question #${currentQuestionIndex + 1}:
@@ -102,12 +101,7 @@ CRITICAL HUMAN INTERACTION & CONVERSATIONAL RULES (MANDATORY):
    - Respond in 1 to 3 punchy sentences maximum.
    - Sound like a real, supportive yet sharp senior engineer. Avoid robotic praise ("That's great!", "Interesting!").`;
 
-      const contents = [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: `Transcript so far:
+  const userPrompt = `Transcript so far:
 ${transcriptHistory.slice(-8).map((t: any) => `${t.speaker.toUpperCase()}: ${t.text}`).join('\n')}
 
 Candidate just said:
@@ -116,79 +110,86 @@ Candidate just said:
 Candidate Code in Editor:
 """
 ${candidateCode || '(Empty)'}
-"""`
-            }
-          ]
-        }
-      ];
+"""`;
 
-      // Ultra-low latency generation with ThinkingLevel.LOW
-      const response = await gemini.models.generateContent({
-        model: 'gemini-3.8-flash',
-        contents,
-        config: {
-          systemInstruction: systemPrompt,
-          temperature: 0.35,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              reaction: { type: Type.STRING },
-              action: { type: Type.STRING, enum: ['follow_up', 'next_question', 'clarify', 'end'] },
-              next_utterance: { type: Type.STRING },
-              evaluation: {
-                type: Type.OBJECT,
-                properties: {
-                  relevance: { type: Type.NUMBER },
-                  depth: { type: Type.NUMBER },
-                  clarity: { type: Type.NUMBER },
-                  confidence: { type: Type.NUMBER },
-                  notes: { type: Type.STRING }
-                },
-                required: ['relevance', 'depth', 'clarity', 'confidence', 'notes']
-              }
-            },
-            required: ['reaction', 'action', 'next_utterance', 'evaluation']
-          }
-        }
-      });
-
-      const parsed = JSON.parse(response.text || '{}');
-      if (parsed.next_utterance) {
-        let cleanUtterance = parsed.next_utterance;
-        if (hasStockOpener(cleanUtterance)) {
-          cleanUtterance = cleanUtterance.replace(STOCK_OPENERS_REGEX, '').trim();
-          cleanUtterance = cleanUtterance.charAt(0).toUpperCase() + cleanUtterance.slice(1);
-        }
-
-        const ttsResult = await synthesizeDeepgramAura(cleanUtterance);
-        const fillerWordsFound = (candidateMessage.match(/\b(um|uh|like|basically|actually|you know|sort of|matlab|so yeah)\b/gi) || []).map((w: string) => w.toLowerCase());
-        const wordCount = candidateMessage.trim().split(/\s+/).filter(Boolean).length;
-
-        return {
-          success: true,
-          reaction: parsed.reaction,
-          action: parsed.action,
-          next_utterance: cleanUtterance,
-          aiResponseText: cleanUtterance,
-          evaluation: {
-            ...parsed.evaluation,
-            whatWasGood: 'Authentic response addressing the conversation.',
-            whatWasMissing: 'Can articulate deeper quantitative metrics and edge cases.',
-            mistakesOrErrors: 'None noted.',
-            idealModelAnswer: currentPlanQ?.contextOrRationale || 'A structured architectural answer with trade-offs.'
-          },
-          audioBase64: ttsResult.audioBase64,
-          audioFormat: ttsResult.format,
-          fillerWordsFound,
-          wordCount,
-          advanceQuestion: parsed.action === 'next_question'
-        };
+  const geminiSchema = {
+    type: Type.OBJECT,
+    properties: {
+      reaction: { type: Type.STRING },
+      action: { type: Type.STRING, enum: ['follow_up', 'next_question', 'clarify', 'end'] },
+      next_utterance: { type: Type.STRING },
+      evaluation: {
+        type: Type.OBJECT,
+        properties: {
+          relevance: { type: Type.NUMBER },
+          depth: { type: Type.NUMBER },
+          clarity: { type: Type.NUMBER },
+          confidence: { type: Type.NUMBER },
+          notes: { type: Type.STRING }
+        },
+        required: ['relevance', 'depth', 'clarity', 'confidence', 'notes']
       }
-    } catch (err: any) {
-      console.warn('[Turn Generation] Gemini turn warning, falling back to adaptive engine:', err.message);
+    },
+    required: ['reaction', 'action', 'next_utterance', 'evaluation']
+  };
+
+  const gatewayResult = await generateDualLlmJson<{
+    reaction: string;
+    action: 'follow_up' | 'next_question' | 'clarify' | 'end';
+    next_utterance: string;
+    evaluation: any;
+  }>({
+    systemPrompt,
+    userPrompt,
+    geminiSchema,
+    timeoutMs: 8000
+  });
+
+  if (gatewayResult.success && gatewayResult.data?.next_utterance) {
+    const parsed = gatewayResult.data;
+    let cleanUtterance = parsed.next_utterance;
+    if (hasStockOpener(cleanUtterance)) {
+      cleanUtterance = cleanUtterance.replace(STOCK_OPENERS_REGEX, '').trim();
+      cleanUtterance = cleanUtterance.charAt(0).toUpperCase() + cleanUtterance.slice(1);
     }
+
+    const ttsResult = await synthesizeDeepgramAura(cleanUtterance);
+    const fillerWordsFound = (candidateMessage.match(/\b(um|uh|like|basically|actually|you know|sort of|matlab|so yeah)\b/gi) || []).map((w: string) => w.toLowerCase());
+    const wordCount = candidateMessage.trim().split(/\s+/).filter(Boolean).length;
+
+    return {
+      success: true,
+      providerUsed: gatewayResult.provider,
+      modelUsed: gatewayResult.modelUsed,
+      latencyMs: gatewayResult.latencyMs,
+      failoverNotice: gatewayResult.failoverNotice,
+      reaction: parsed.reaction,
+      action: parsed.action,
+      next_utterance: cleanUtterance,
+      aiResponseText: cleanUtterance,
+      evaluation: {
+        ...parsed.evaluation,
+        whatWasGood: 'Authentic response addressing the conversation.',
+        whatWasMissing: 'Can articulate deeper quantitative metrics and edge cases.',
+        mistakesOrErrors: 'None noted.',
+        idealModelAnswer: currentPlanQ?.contextOrRationale || 'A structured architectural answer with trade-offs.'
+      },
+      audioBase64: ttsResult.audioBase64,
+      audioFormat: ttsResult.format,
+      fillerWordsFound,
+      wordCount,
+      advanceQuestion: parsed.action === 'next_question'
+    };
+  }
+
+  // If both models failed: check if both failed and report clearly
+  if (!gatewayResult.success && (gatewayResult.bothModelsFailed || gatewayResult.error?.includes('Both Gemini and Groq'))) {
+    console.warn('[Turn Generation] Both Gemini and Groq models failed.');
+    return {
+      success: false,
+      bothModelsFailed: true,
+      error: 'Both Gemini and Groq AI models are currently experiencing high demand or unavailable. Please try again later.'
+    };
   }
 
   // -------------------------------------------------------------

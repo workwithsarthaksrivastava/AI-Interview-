@@ -1,5 +1,6 @@
 import { Type, ThinkingLevel } from '@google/genai';
 import { db, getGeminiClient, logAudit } from './db.js';
+import { generateDualLlmJson } from './llmGateway.js';
 import { DEMO_EVALUATION_REPORT } from '../data/seedData.js';
 import { EvaluationReport } from '../types/index.js';
 
@@ -108,19 +109,9 @@ STRICT BAR-RAISER EVALUATION RULES (MANDATORY & UNFORGIVING):
 
 Return JSON adhering exactly to the schema.`;
 
-    const gemini = getGeminiClient();
-    if (!gemini) throw new Error('GEMINI_API_KEY not configured');
-
-    const response = await gemini.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        temperature: 0.25,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
+    const evaluationSchema = {
+      type: Type.OBJECT,
+      properties: {
             overallScore: { type: Type.NUMBER },
             gradeBand: { type: Type.STRING, enum: ['Needs Work', 'Developing', 'Good', 'Strong', 'Outstanding'] },
             hireReadinessVerdict: { type: Type.STRING, enum: ['Strong Hire', 'Lean Hire', 'Borderline / Follow-up Needed', 'Do Not Hire'] },
@@ -285,11 +276,24 @@ Return JSON adhering exactly to the schema.`;
             }
           },
           required: ['overallScore', 'gradeBand', 'hireReadinessVerdict', 'executiveSummary', 'categoryScores', 'questionsBreakdown', 'speechAnalytics', 'psychologicalObservations', 'topStrengths', 'topWeaknesses', 'companySpecificInsights', 'personalizedImprovementPlan']
-        }
-      }
+        };
+
+    const gatewayRes = await generateDualLlmJson({
+      systemPrompt: 'You are a Principal Bar-Raiser and Lead Technical Interviewer evaluating a candidate with extreme technical rigor. Return valid JSON adhering strictly to the schema.',
+      userPrompt: prompt,
+      geminiSchema: evaluationSchema,
+      timeoutMs: 12000,
+      maxTokens: 3500
     });
 
-    const parsedReport = JSON.parse(response.text || '{}');
+    if (!gatewayRes.success || !gatewayRes.data) {
+      if (gatewayRes.bothModelsFailed) {
+        throw new Error('Both Gemini and Groq AI models are currently experiencing high demand or unavailable. Please try again later.');
+      }
+      throw new Error(gatewayRes.error || 'Dual LLM evaluation failed');
+    }
+
+    const parsedReport = gatewayRes.data;
 
     // Calculate accurate score and verdict alignment
     let calculatedOverallScore = typeof parsedReport.overallScore === 'number' ? parsedReport.overallScore : 65;

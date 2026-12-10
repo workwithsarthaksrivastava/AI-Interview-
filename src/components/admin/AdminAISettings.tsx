@@ -18,7 +18,10 @@ import {
   Zap,
   Globe2,
   CreditCard,
-  DollarSign
+  DollarSign,
+  CheckCircle2,
+  Activity,
+  RefreshCw
 } from 'lucide-react';
 
 export const AdminAISettings: React.FC = () => {
@@ -32,10 +35,40 @@ export const AdminAISettings: React.FC = () => {
   const [sandboxResponse, setSandboxResponse] = useState('');
   const [isTestingSandbox, setIsTestingSandbox] = useState(false);
 
+  // Dual-Model Gateway State
+  const [llmGatewayStatus, setLlmGatewayStatus] = useState<any>(null);
+  const [isTestingFailover, setIsTestingFailover] = useState(false);
+  const [failoverTestResult, setFailoverTestResult] = useState<any>(null);
+
+  const refreshGatewayStatus = React.useCallback(() => {
+    api.getLlmStatus().then((res) => {
+      if (res.success) setLlmGatewayStatus(res.gateway);
+    }).catch(console.error);
+  }, []);
+
   useEffect(() => {
     api.getSettings().then(setSettings).catch(console.error);
     api.getDeepgramCredit().then((res) => setCreditStatus(res.credit)).catch(console.error);
-  }, []);
+    refreshGatewayStatus();
+  }, [refreshGatewayStatus]);
+
+  const handleTestFailover = async () => {
+    try {
+      setIsTestingFailover(true);
+      const res = await api.testLlmFailover('Test live multi-model failover latency');
+      setFailoverTestResult(res);
+      if (res.gateway) setLlmGatewayStatus(res.gateway);
+      if (res.bothModelsFailed) {
+        addToast('error', 'Both models failed: ' + (res.error || 'High demand'));
+      } else {
+        addToast('success', `Tested successfully via ${res.providerUsed?.toUpperCase()} (${res.modelUsed}) in ${res.latencyMs}ms!`);
+      }
+    } catch (e: any) {
+      addToast('error', 'Failover test failed: ' + e.message);
+    } finally {
+      setIsTestingFailover(false);
+    }
+  };
 
   const handleSave = async () => {
     try {
@@ -184,6 +217,138 @@ export const AdminAISettings: React.FC = () => {
           </div>
         </GlassCard>
       )}
+
+      {/* Dual-Model LLM Gateway (Gemini ⇄ Groq High Demand Failover) */}
+      <GlassCard className="p-6 bg-gradient-to-r from-sage-950/80 via-emerald-950/20 to-sage-950/80 border border-emerald-500/30 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sage-300/15">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-mint/15 border border-mint/30 flex items-center justify-center text-mint">
+              <Zap className="w-5 h-5 text-mint" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-sm text-text-primary">
+                  Dual-Model AI Gateway: Gemini ⇄ Groq High-Demand Failover
+                </h3>
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-mint/20 text-mint border border-mint/40">
+                  Two-Way Auto Failover
+                </span>
+              </div>
+              <p className="text-xs text-text-secondary mt-0.5">
+                Seamless real-time transition from Gemini to Groq (or vice versa) during high demand, 503 spikes, or latency surges.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <GlassButton
+              variant="secondary"
+              size="sm"
+              onClick={refreshGatewayStatus}
+              icon={<RefreshCw className="w-3 h-3" />}
+            >
+              Refresh Status
+            </GlassButton>
+            <GlassButton
+              variant="primary"
+              size="sm"
+              onClick={handleTestFailover}
+              loading={isTestingFailover}
+              icon={<Activity className="w-3.5 h-3.5" />}
+            >
+              Test Failover Speed
+            </GlassButton>
+          </div>
+        </div>
+
+        {/* Live Provider Health Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
+          {/* Gemini AI Status */}
+          <div className="p-3.5 rounded-xl bg-sage-950/60 border border-sage-300/15 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-mint" /> Gemini 3.8 Flash
+              </span>
+              {llmGatewayStatus?.gemini?.status === 'high_demand_503' ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                  High Demand (503)
+                </span>
+              ) : llmGatewayStatus?.gemini?.configured ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-mint/20 text-mint border border-mint/40">
+                  Ready
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-status-error/20 text-status-error border border-status-error/40">
+                  No Key
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-text-muted">
+              {llmGatewayStatus?.gemini?.status === 'high_demand_503'
+                ? 'Facing high demand spikes. Auto-routed to Groq to keep responses instant.'
+                : 'Primary multimodal and complex technical evaluation engine.'}
+            </p>
+          </div>
+
+          {/* Groq LPU Status */}
+          <div className="p-3.5 rounded-xl bg-sage-950/60 border border-sage-300/15 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5 text-gold" /> Groq LPU Engine
+              </span>
+              {llmGatewayStatus?.groq?.configured ? (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-mint/20 text-mint border border-mint/40 flex items-center gap-1">
+                  <CheckCircle2 className="w-2.5 h-2.5" /> Operational (~290ms)
+                </span>
+              ) : (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-status-error/20 text-status-error border border-status-error/40">
+                  Key Missing
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-text-muted">
+              Active Model: <code className="text-gold font-mono text-[10px]">qwen/qwen3.8-27b</code>. Blazing inference speed on Groq LPUs.
+            </p>
+          </div>
+
+          {/* Current Router State */}
+          <div className="p-3.5 rounded-xl bg-sage-950/60 border border-sage-300/15 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-text-primary flex items-center gap-1.5">
+                <Activity className="w-3.5 h-3.5 text-mint" /> Active Router Lead
+              </span>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sage-500/20 text-mint border border-sage-300/30 uppercase">
+                {llmGatewayStatus?.activePrimary || 'Groq'} First
+              </span>
+            </div>
+            <p className="text-[11px] text-text-muted">
+              {llmGatewayStatus?.lastFailoverNotice || 'Auto-monitoring. If both models fail, a clear notice is shown to the user.'}
+            </p>
+          </div>
+        </div>
+
+        {/* Failover Test Result Box */}
+        {failoverTestResult && (
+          <div className="mt-4 p-3 rounded-xl bg-sage-950/80 border border-mint/30 text-xs space-y-1 animate-in fade-in">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-text-primary flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-mint" /> Last Diagnostic Test:
+              </span>
+              <span className="font-mono text-gold text-[11px]">
+                Provider: {failoverTestResult.providerUsed?.toUpperCase()} · Model: {failoverTestResult.modelUsed} · Latency: {failoverTestResult.latencyMs}ms
+              </span>
+            </div>
+            {failoverTestResult.failoverNotice && (
+              <p className="text-amber-400 font-medium text-[11px]">
+                Notice: {failoverTestResult.failoverNotice}
+              </p>
+            )}
+            <p className="text-text-secondary text-[11px] font-mono bg-sage-900/40 p-2 rounded border border-sage-300/10">
+              {JSON.stringify(failoverTestResult.data || failoverTestResult.error)}
+            </p>
+          </div>
+        )}
+      </GlassCard>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols: Prompts & Sandbox */}

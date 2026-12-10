@@ -133,6 +133,10 @@ export const api = {
     silentSeconds?: number;
   }): Promise<{
     success: boolean;
+    providerUsed?: string;
+    modelUsed?: string;
+    failoverNotice?: string;
+    bothModelsFailed?: boolean;
     reaction?: string;
     action?: 'follow_up' | 'next_question' | 'clarify' | 'end';
     next_utterance?: string;
@@ -150,9 +154,28 @@ export const api = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    const json = await res.json();
-    if (!json.success && !res.ok) throw new Error(json.error || 'Speech turn failed');
+    const json = await res.json().catch(() => ({ success: false, error: 'Network communication failure' }));
+    if (!json.success && !res.ok) {
+      const err: any = new Error(json.error || 'Speech turn failed');
+      err.bothModelsFailed = Boolean(json.bothModelsFailed);
+      throw err;
+    }
     return json;
+  },
+
+  // LLM Dual-Model Gateway Health and Diagnostics
+  async getLlmStatus(): Promise<{ success: boolean; gateway: any }> {
+    const res = await fetch('/api/llm/status');
+    return res.json();
+  },
+
+  async testLlmFailover(prompt?: string): Promise<any> {
+    const res = await fetch('/api/llm/test', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt })
+    });
+    return res.json();
   },
 
   // Comprehensive Evaluation Report

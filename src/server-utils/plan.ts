@@ -1,5 +1,6 @@
 import { Type, ThinkingLevel } from '@google/genai';
 import { db, getGeminiClient } from './db.js';
+import { generateDualLlmJson } from './llmGateway.js';
 
 
 export function generateAdaptiveInterviewPlan(params: {
@@ -538,11 +539,6 @@ export async function generateInterviewPlanWithGemini(params: any) {
   const company = db.companies.find((c) => c.id === companyId) || db.companies[0];
   const role = db.roles.find((r) => r.id === roleId) || db.roles[0];
 
-  const gemini = getGeminiClient();
-  if (!gemini) {
-    return generateAdaptiveInterviewPlan(params);
-  }
-
   const resumeDetails = parsedResume
     ? `Summary: ${parsedResume.summary || ''}
 Experience: ${(parsedResume.experience || []).map((e: any) => `${e.role} at ${e.company} (${(e.highlights || []).slice(0, 2).join('; ')})`).join('\n')}
@@ -550,20 +546,9 @@ Projects: ${(parsedResume.projects || []).map((p: any) => `${p.name}: ${p.descri
 Skills: ${(parsedResume.skills || skills).join(', ')}`
     : `Skills: ${skills.slice(0, 10).join(', ')}`;
 
-  const prompt = `You are a Principal Bar-Raiser and Lead Interviewer at ${company.name} designing a comprehensive, role-specific live mock interview plan.
-Candidate: ${candidateName}
-Role: ${role.title}
-Difficulty Level: ${difficulty}
-Round Type: ${interviewType}
-Target Duration: ${durationMinutes} minutes
-Language: ${language}
+  const systemPrompt = `You are a Principal Bar-Raiser and Lead Technical Interviewer at ${company.name} designing a comprehensive, role-specific live mock interview plan.
 Company Tone: ${company.personaProfile?.tone || 'Rigorous & Technical'}
 Company Focus Areas: ${company.personaProfile?.focusAreas?.join(', ') || 'Scalability, Clean Code'}
-
-Candidate Background & Resume Details:
-"""
-${resumeDetails}
-"""
 
 Generate an 8-to-12 question interview plan covering these EXACT 7 stages in order:
 1. "intro": Warm Welcome & background probe (1 question)
@@ -576,52 +561,79 @@ Generate an 8-to-12 question interview plan covering these EXACT 7 stages in ord
 
 Return structured JSON. Every question must be distinct, non-repetitive, and deeply relevant to ${role.title}.`;
 
-  try {
-    const response = await gemini.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-        temperature: 0.35,
-        responseMimeType: 'application/json',
-        responseSchema: {
+  const userPrompt = `Candidate: ${candidateName}
+Role: ${role.title}
+Difficulty Level: ${difficulty}
+Round Type: ${interviewType}
+Target Duration: ${durationMinutes} minutes
+Language: ${language}
+
+Candidate Background & Resume Details:
+"""
+${resumeDetails}
+"""`;
+
+  const geminiSchema = {
+    type: Type.OBJECT,
+    properties: {
+      overview: { type: Type.STRING },
+      warmupIntro: { type: Type.STRING },
+      closingQuestion: { type: Type.STRING },
+      questions: {
+        type: Type.ARRAY,
+        items: {
           type: Type.OBJECT,
           properties: {
-            overview: { type: Type.STRING },
-            warmupIntro: { type: Type.STRING },
-            closingQuestion: { type: Type.STRING },
-            questions: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  id: { type: Type.STRING },
-                  category: { type: Type.STRING },
-                  question: { type: Type.STRING },
-                  contextOrRationale: { type: Type.STRING },
-                  suggestedDurationSeconds: { type: Type.NUMBER },
-                  rubricCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
-                  expectedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } }
-                },
-                required: ['id', 'category', 'question', 'contextOrRationale', 'suggestedDurationSeconds', 'rubricCriteria', 'expectedKeywords']
-              }
-            }
+            id: { type: Type.STRING },
+            category: { type: Type.STRING },
+            question: { type: Type.STRING },
+            contextOrRationale: { type: Type.STRING },
+            suggestedDurationSeconds: { type: Type.NUMBER },
+            rubricCriteria: { type: Type.ARRAY, items: { type: Type.STRING } },
+            expectedKeywords: { type: Type.ARRAY, items: { type: Type.STRING } }
           },
-          required: ['overview', 'warmupIntro', 'closingQuestion', 'questions']
+          required: ['id', 'category', 'question', 'contextOrRationale', 'suggestedDurationSeconds', 'rubricCriteria', 'expectedKeywords']
         }
       }
+    },
+    required: ['overview', 'warmupIntro', 'closingQuestion', 'questions']
+  };
+
+  try {
+    const gatewayResult = await generateDualLlmJson({
+      systemPrompt,
+      userPrompt,
+      geminiSchema,
+      timeoutMs: 8000,
+      maxTokens: 2500
     });
 
-    const planData = JSON.parse(response.text || '{}');
-    return {
-      interviewId: `plan-${Date.now()}`,
-      candidateName,
-      companyName: company.name,
-      roleTitle: role.title,
-      ...planData
-    };
+    if (gatewayResult.success && gatewayResult.data?.questions?.length) {
+      return {
+        interviewId: `plan-${Date.now()}`,
+        candidateName,
+        companyName: company.name,
+        roleTitle: role.title,
+        providerUsed: gatewayResult.provider,
+        modelUsed: gatewayResult.modelUsed,
+        failoverNotice: gatewayResult.failoverNotice,
+        ...gatewayResult.data
+      };
+    }
+
+    if (gatewayResult.bothModelsFailed) {
+      console.warn('[Plan Generation] Both Gemini and Groq models failed. Loading curated backup plan.');
+      const fallbackPlan = generateAdaptiveInterviewPlan(params);
+      return {
+        ...fallbackPlan,
+        bothModelsFailed: true,
+        warning: 'Both Gemini and Groq AI models are currently experiencing high demand. A curated expert plan has been loaded for your session.'
+      };
+    }
+
+    return generateAdaptiveInterviewPlan(params);
   } catch (err) {
-    console.warn('Gemini plan error, using adaptive fallback:', err);
+    console.warn('Plan generation error, using adaptive fallback:', err);
     return generateAdaptiveInterviewPlan(params);
   }
 }

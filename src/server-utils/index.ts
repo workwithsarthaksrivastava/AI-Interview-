@@ -3,12 +3,14 @@ export * from './resume.js';
 export * from './plan.js';
 export * from './speechTurn.js';
 export * from './evaluate.js';
+export * from './llmGateway.js';
 
 import { db, recordDeepgramUsage, logAudit, synthesizeDeepgramAura, getGeminiClient } from './db.js';
 import { parseResumeWithGemini, parseResumeHeuristically } from './resume.js';
 import { generateInterviewPlanWithGemini, generateAdaptiveInterviewPlan } from './plan.js';
 import { handleInterviewSpeechTurnCore } from './speechTurn.js';
 import { evaluateInterviewCore } from './evaluate.js';
+import { getLlmGatewayStatus, generateDualLlmJson } from './llmGateway.js';
 import { Company, Role, QuestionItem, InterviewSession, EvaluationReport } from '../types/index.js';
 import { DEMO_CANDIDATE_RESUME } from '../data/seedData.js';
 import { Type } from '@google/genai';
@@ -268,13 +270,65 @@ export async function handleSpeechTurn(req: any, res: any) {
   try {
     const body = parseBody(req);
     const result = await handleInterviewSpeechTurnCore(body);
+    if (!result.success && result.bothModelsFailed) {
+      return res.status(503).json(result);
+    }
     res.json(result);
   } catch (err: any) {
     res.status(503).json({
       success: false,
-      error: 'Reconnecting...',
+      bothModelsFailed: true,
+      error: 'Both Gemini and Groq AI models are currently experiencing high demand or unavailable. Please try again later.',
       message: err.message,
       retryable: true
+    });
+  }
+}
+
+export async function handleGetLlmStatus(req: any, res: any) {
+  setCors(res);
+  res.json({
+    success: true,
+    gateway: getLlmGatewayStatus()
+  });
+}
+
+export async function handleTestLlmFailover(req: any, res: any) {
+  setCors(res);
+  try {
+    const body = parseBody(req);
+    const testPrompt = body.prompt || 'Hello, testing multi-model failover latency and accuracy.';
+    const result = await generateDualLlmJson({
+      systemPrompt: 'You are an AI model diagnostician. Return valid JSON: {"status": string, "model": string, "message": string}',
+      userPrompt: testPrompt,
+      geminiSchema: {
+        type: Type.OBJECT,
+        properties: {
+          status: { type: Type.STRING },
+          model: { type: Type.STRING },
+          message: { type: Type.STRING }
+        },
+        required: ['status', 'model', 'message']
+      },
+      timeoutMs: 6000
+    });
+
+    res.json({
+      success: result.success,
+      providerUsed: result.provider,
+      modelUsed: result.modelUsed,
+      latencyMs: result.latencyMs,
+      failoverNotice: result.failoverNotice,
+      bothModelsFailed: result.bothModelsFailed,
+      data: result.data,
+      error: result.error,
+      gateway: getLlmGatewayStatus()
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      success: false,
+      error: err.message,
+      gateway: getLlmGatewayStatus()
     });
   }
 }
@@ -444,64 +498,54 @@ export async function handleAiGenerateQuestions(req: any, res: any) {
   try {
     const body = parseBody(req);
     const { roleTitle = 'Software Engineer', companyName = 'Tech Company', count = 3, difficulty = 'Mid' } = body;
-    const gemini = getGeminiClient();
-
-    if (!gemini) {
-      // Fallback generator
-      const fallbackQs: QuestionItem[] = [
-        {
-          id: `q-ai-${Date.now()}-1`,
-          roleId: 'sde-2',
-          companyId: 'all',
-          type: 'Technical',
-          difficulty,
-          text: `How do you diagnose and resolve intermittent database lock deadlocks under high write concurrency at ${companyName}?`,
-          idealAnswer: 'Discusses isolation levels, lock escalation, ordering transactions, and retry logic.',
-          tags: ['Concurrency', 'Database'],
-          active: true
-        },
-        {
-          id: `q-ai-${Date.now()}-2`,
-          roleId: 'sde-2',
-          companyId: 'all',
-          type: 'System Design',
-          difficulty,
-          text: `Design a distributed caching architecture for ${companyName} that protects against cache penetration, avalanche, and breakdown.`,
-          idealAnswer: 'Covers Bloom filters, mutex locks, randomized TTLs, and replica warming.',
-          tags: ['Caching', 'Distributed Systems'],
-          active: true
-        }
-      ];
-      return res.json({ success: true, questions: fallbackQs });
-    }
 
     const prompt = `Generate ${count} high-quality interview questions for the ${roleTitle} role at ${companyName} (Difficulty: ${difficulty}).
 Include a mix of Technical, System Design, and Scenario questions with ideal answer criteria and tags.`;
 
-    const response = await gemini.models.generateContent({
-      model: 'gemini-3.8-flash',
-      contents: prompt,
-      config: {
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              type: { type: Type.STRING },
-              difficulty: { type: Type.STRING },
-              text: { type: Type.STRING },
-              idealAnswer: { type: Type.STRING },
-              tags: { type: Type.ARRAY, items: { type: Type.STRING } }
-            },
-            required: ['type', 'difficulty', 'text', 'idealAnswer', 'tags']
-          }
+    const gatewayResult = await generateDualLlmJson<any[]>({
+      systemPrompt: 'You are a Principal Engineering Bar-Raiser. Return an array of structured questions conforming to the schema.',
+      userPrompt: prompt,
+      geminiSchema: {
+        type: Type.ARRAY,
+        items: {
+          type: Type.OBJECT,
+          properties: {
+            type: { type: Type.STRING },
+            difficulty: { type: Type.STRING },
+            text: { type: Type.STRING },
+            idealAnswer: { type: Type.STRING },
+            tags: { type: Type.ARRAY, items: { type: Type.STRING } }
+          },
+          required: ['type', 'difficulty', 'text', 'idealAnswer', 'tags']
         }
-      }
+      },
+      timeoutMs: 8000,
+      maxTokens: 1500
     });
 
-    const parsed = JSON.parse(response.text || '[]');
-    const generated: QuestionItem[] = parsed.map((q: any, i: number) => ({
+    let questionsList: any[] = [];
+    if (gatewayResult.success && Array.isArray(gatewayResult.data)) {
+      questionsList = gatewayResult.data;
+    } else {
+      questionsList = [
+        {
+          type: 'Technical',
+          difficulty,
+          text: `How do you diagnose and resolve intermittent database lock deadlocks under high write concurrency at ${companyName}?`,
+          idealAnswer: 'Discusses isolation levels, lock escalation, ordering transactions, and retry logic.',
+          tags: ['Concurrency', 'Database']
+        },
+        {
+          type: 'System Design',
+          difficulty,
+          text: `Design a distributed caching architecture for ${companyName} that protects against cache penetration, avalanche, and breakdown.`,
+          idealAnswer: 'Covers Bloom filters, mutex locks, randomized TTLs, and replica warming.',
+          tags: ['Caching', 'Distributed Systems']
+        }
+      ];
+    }
+
+    const generated: QuestionItem[] = questionsList.map((q: any, i: number) => ({
       ...q,
       id: `q-ai-${Date.now()}-${i}`,
       roleId: 'sde-2',
@@ -717,6 +761,8 @@ export async function dispatchApiRequest(req: any, res: any) {
   }
   if (pathname === '/audit-logs') return handleGetAuditLogs(req, res);
   if (pathname === '/users') return handleGetUsers(req, res);
+  if (pathname === '/llm/status') return handleGetLlmStatus(req, res);
+  if (pathname === '/llm/test') return handleTestLlmFailover(req, res);
   if (pathname.startsWith('/export/csv/')) {
     const table = pathname.replace('/export/csv/', '');
     return handleExportCsv(req, res, table);
